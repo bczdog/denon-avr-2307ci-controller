@@ -617,8 +617,8 @@ $('#btnWrite').onclick=()=>{
   if(!n){ toast('No stations in the list yet'); return; }
   const fill=$('#fillUnused').checked && n<56;
   const msg = fill
-    ? `Write all 56 slots to the receiver: your ${n} station(s), with the ${56-n} unused slot(s) filled by repeating them? Everything on the receiver is overwritten. Takes about 10 seconds per slot (roughly ${Math.ceil(56*10/60)} minutes); the receiver is muted meanwhile.`
-    : `Write ${n} preset(s) to the receiver? Each slot you've filled is overwritten on the receiver (empty slots are left alone). Takes about 10 seconds per slot (roughly ${Math.ceil(n*10/60)} minute(s)); the receiver is muted meanwhile.`;
+    ? `Write all 56 slots to the receiver: your ${n} station(s), with the ${56-n} unused slot(s) filled by repeating them? Everything on the receiver is overwritten. Takes about 10 seconds per slot (roughly ${Math.ceil(56*10/60)} minutes); the volume is turned right down meanwhile and put back after.`
+    : `Write ${n} preset(s) to the receiver? Each slot you've filled is overwritten on the receiver (empty slots are left alone). Takes about 10 seconds per slot (roughly ${Math.ceil(n*10/60)} minute(s)); the volume is turned right down meanwhile and put back after.`;
   if(!confirm(msg)) return;
   clearTimeout(cfgTimer);
   post('/api/config',{presets:CFG.presets}).then(()=>post('/api/task/write',{entries:writeEntries()})).catch(()=>{});

@@ -20,13 +20,15 @@ How presets get stored over RS-232 (worked out on a real AVR-2307CI,
   The SSTPN reply says which slot really got it, so a wrong guess about
   the starting point is noticed, learned from, and repaired.
   FM above 107.9 is silently refused by TF.
+  MEMORY is ignored while the receiver is muted, so jobs turn the volume
+  down instead of muting.
 """
 
 import re
 import threading
 import time
 
-from .avr import PRESET_SLOTS, format_freq, fmt_station
+from .avr import PRESET_SLOTS, db_to_mv, format_freq, fmt_station
 
 def in_band(band, freq):
     if band == "FM":
@@ -67,12 +69,29 @@ class TaskRunner:
     def cancel(self):
         self.cancel_flag = True
 
+    # Volume the jobs drop to, in dB. Not mute: a muted receiver ignores
+    # MEMORY, so presets can't be stored (found on the real unit).
+    QUIET_DB = -70.0
+
     def _wrap(self, fn, *args):
-        # Mute while presets are flipped through, so it doesn't blast static.
-        was_muted = self.rx.state.get("mute")
+        # Turn it right down while presets are flipped through, so it
+        # doesn't blast static; put volume and mute back afterwards.
+        rx = self.rx
+        was_muted = rx.state.get("mute")
+        vol = rx.state.get("volume")
+        quieted = False
         try:
-            if self.rx.state.get("power") == "ON" and not was_muted:
-                self.rx.send("MUON")
+            if rx.state.get("power") == "ON":
+                if vol is None:
+                    rx.query("MV?", "MV", 1.0)
+                    vol = rx.state.get("volume")
+                if vol is not None and vol > self.QUIET_DB:
+                    rx.send("MV" + db_to_mv(self.QUIET_DB))
+                    quieted = True
+                    time.sleep(0.3)
+                if was_muted:
+                    rx.send("MUOFF")
+                    time.sleep(0.3)
         except IOError:
             pass
         try:
@@ -83,11 +102,14 @@ class TaskRunner:
         except Exception as e:
             self.status.update(running=False, message=f"Error: {e}", error=str(e))
         finally:
-            if not was_muted:
-                try:
-                    self.rx.send("MUOFF")
-                except IOError:
-                    pass
+            try:
+                if was_muted:
+                    rx.send("MUON")
+                    time.sleep(0.2)
+                if quieted:
+                    rx.send("MV" + db_to_mv(vol))
+            except IOError:
+                pass
         self._push()
 
     def _push(self):
@@ -122,11 +144,17 @@ class TaskRunner:
         time.sleep(0.3)
 
     def tune(self, band, freq, mono=False):
+        """Tune a station. Returns the preset the receiver recalled on its
+        own if it had to change band (it goes back to the last preset used
+        on that band), else None."""
         rx = self.rx
+        recalled = None
         if rx.state.get("tuner_band") != band:
             m = rx.mark()
             rx.send("TM" + band)
             rx.wait_for("TF", m, 1.5)
+            time.sleep(0.3)
+            recalled = rx.state.get("tuner_preset")
         target = format_freq(freq)
         if rx.state.get("tuner_freq") != freq:
             m = rx.mark()
@@ -140,6 +168,7 @@ class TaskRunner:
         if band == "FM" and rx.state.get("tuner_mode") != mode:   # AM is mono anyway
             rx.send("TM" + mode)
             time.sleep(0.3)
+        return recalled if recalled in PRESET_SLOTS else None
 
     def read_slot(self, slot):
         """Recall a preset and report what it tuned to."""
@@ -161,6 +190,7 @@ class TaskRunner:
         says it stored into and the TF value, or None if it didn't confirm."""
         rx = self.rx
         target = PRESET_SLOTS.index(slot)
+        want = format_freq(freq)
         m = rx.mark()
         rx.send("TP" + slot)                  # recall: tells us its band
         if rx.wait_for("TF", m, 2.0) or rx.wait_for("TP", m, 0.5):
@@ -168,8 +198,18 @@ class TaskRunner:
             rb = rx.state.get("tuner_band")
             if rb in ("FM", "AM"):
                 start[rb] = target - target % 8
+        # (no answer at all can mean it was on that preset already)
+        if self._holds(slot, band, freq, mono):
+            # Already there. (Re-storing it would be pointless, and the
+            # receiver doesn't answer the second MEMORY in that case.)
+            return (slot, want)
         time.sleep(0.4)
-        self.tune(band, freq, mono)
+        recalled = self.tune(band, freq, mono)
+        if recalled:
+            # Changing band recalled that band's last preset, so that's
+            # the row memory mode opens on.
+            i = PRESET_SLOTS.index(recalled)
+            start[band] = i - i % 8
         # The receiver ignores MEMORY if it comes too soon after tuning
         # (under ~2 s on the real unit), so give it time to settle.
         time.sleep(settle)
@@ -200,17 +240,45 @@ class TaskRunner:
             time.sleep(1.4 if n else 0.5)
         m = rx.mark()
         rx.send("TPMEMORY")                   # STORED
-        ev = rx.wait_event("SSTPN", m, 3.0)
+        hit, seen = self._wait_sstpn(m, 3.0)
         time.sleep(1.2)                       # it's slow to answer right after
-        if not ev:
-            return None
-        hit = SSTPN_RE.match(ev[1])
         if not hit:
-            return (None, None)
+            # No readable SSTPN (none at all, or only fragments): look in
+            # the slot itself.
+            b, f, mode = self.read_slot(slot)
+            if b in ("FM", "AM"):
+                start[b] = target - target % 8
+            if self._holds(slot, band, freq, mono):
+                return (slot, want)
+            return (None, None) if seen else None
         got = hit.group(1)
         i = PRESET_SLOTS.index(got)
         start[band] = i - i % 8
         return (got, hit.group(2))
+
+    def _holds(self, slot, band, freq, mono):
+        """Is the tuner sitting on preset slot, tuned to this station?"""
+        st = self.rx.state
+        f = st.get("tuner_freq")
+        return (st.get("tuner_preset") == slot and st.get("tuner_band") == band
+                and f is not None and format_freq(f) == format_freq(freq)
+                and (band == "AM" or st.get("tuner_mode") == ("MANUAL" if mono else "AUTO")))
+
+    def _wait_sstpn(self, after, timeout):
+        """Wait for a whole SSTPN reply. The receiver sometimes sends it in
+        pieces first ("SSTPNA1?", "009090", then the full line), so skip
+        lines that don't parse. Returns (match or None, saw any SSTPN)."""
+        end = time.time() + timeout
+        seen = False
+        while True:
+            ev = self.rx.wait_event("SSTPN", after, max(0.0, end - time.time()))
+            if not ev:
+                return None, seen
+            seen = True
+            after = ev[0]
+            hit = SSTPN_RE.match(ev[1])
+            if hit:
+                return hit, seen
 
     # --- jobs
     def write_presets(self, entries, verify=True):

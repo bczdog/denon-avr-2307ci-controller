@@ -36,6 +36,7 @@ class FakeAVR:
         # recalled slot or, after tuning away, on slot 1 of the row last
         # used on the current band (FM and AM remember their own).
         self.last_row = {"FM": "A", "AM": "B"}
+        self.last_preset = {"FM": "A1", "AM": "B1"}
         self.mem_mode = False
         self.mem_cursor = None
         self.last_tune = 0.0
@@ -197,10 +198,19 @@ class FakeAVR:
         if cmd == "TM":
             if p in ("AM", "FM"):
                 if p != self.band:
-                    self.band = p
-                    self.freq = 87.5 if p == "FM" else 520
+                    # like the real unit: back to the last preset used on
+                    # that band, if it still holds a station on it
+                    last = self.last_preset.get(p)
+                    if last and self.presets[last][0] == p:
+                        self.band, self.freq, self.tmode = self.presets[last]
+                        self.preset = last
+                    else:
+                        self.band, self.preset = p, "OFF"
+                        self.freq = 87.5 if p == "FM" else 520
+                    self.emit("TP" + self.preset)
                     self.emit("TM" + p)
                     self.emit(self.tf())
+                    self.emit("TP" + self.preset)
                 return
             if p in ("AUTO", "MANUAL"):
                 self.tmode = p
@@ -242,9 +252,9 @@ class FakeAVR:
             if p == "?":
                 return self.emit("TP" + self.preset)
             if p.startswith("MEMORY"):
-                if not self.mem_mode and time.time() - self.last_tune < 2.0:
-                    # like the real unit: too soon after tuning, MEMORY is
-                    # ignored and only the status comes back
+                if not self.mem_mode and (self.mute or time.time() - self.last_tune < 2.0):
+                    # like the real unit: while muted, or too soon after
+                    # tuning, MEMORY is ignored and only the status comes back
                     self.emit("TP" + self.preset)
                     self.emit(self.tf())
                     return self.emit("TP" + self.preset)
@@ -257,9 +267,16 @@ class FakeAVR:
                     self.emit(self.tf())
                     return self.emit("TP" + self.preset)
                 slot, self.mem_mode, self.mem_cursor = self.mem_cursor, False, None
+                silent = slot == self.preset    # re-storing the recalled slot
                 self.presets[slot] = (self.band, self.freq, self.tmode)
                 self.preset = slot
                 self.last_row[self.band] = slot[0]
+                self.last_preset[self.band] = slot
+                if silent:
+                    return                      # the real unit says nothing
+                # it sometimes sends pieces before the whole line
+                self.emit("SSTPN" + slot + "?")
+                self.emit(self.tf()[2:])
                 self.emit("SSTPN" + slot + " " * 9 + self.tf()[2:])
                 return self.emit("TP" + slot)
             if p in ("UP", "DOWN") and self.mem_mode:
@@ -270,6 +287,7 @@ class FakeAVR:
                 band, freq, mode = self.presets[p]
                 self.preset = p
                 self.last_row[band] = p[0]
+                self.last_preset[band] = p
                 self.band, self.freq, self.tmode = band, freq, mode
                 self.emit("TP" + p)
                 self.emit(self.tf())

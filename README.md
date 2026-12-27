@@ -5,8 +5,19 @@ remote-control page you can open on the computer or on your phone. It's handy
 for a receiver that came without its remote.
 
 > **Status:** works day to day for power, volume, inputs, surround and tuning.
-> Writing presets to the receiver's own memory is new and still being debugged;
-> the "Fixing the preset problem" section below describes what's known.
+> Writing presets to the receiver's own memory works too: a list of 14 FM and AM
+> stations wrote and was confirmed slot by slot on a real AVR-2307CI. While a
+> write runs:
+>
+> - The volume drops to −70 dB. Muting would be quieter, but the receiver won't
+>   store presets while muted. At the end the volume goes back to where it was
+>   when the write started, so a change you make during the write is undone.
+> - The tuner jumps between stations, so leave the receiver's own controls alone
+>   until it's done. The page won't send tuner commands until the write finishes.
+> - Each slot takes about 10 s. Slots that already hold the right station are
+>   checked and skipped in under a second.
+>
+> Not yet tried on the real receiver: mono stations, and filling all 56 slots.
 
 Not affiliated with, endorsed by or supported by Denon or Sound United. "Denon"
 and "AVR-2307CI" are used only to say which receiver this works with.
@@ -93,6 +104,13 @@ Things that tripped it up:
 - When `TPMEMORY` is ignored, `TPUP` recalls presets instead of
   moving the cursor, which is how the app spots it and retries with a longer wait.
 - FM above 107.9 is refused without a reply, so the old slot just gets re-stored.
+- Storing into the slot you just recalled, with no retune in between, gets no `SSTPN` reply, so
+  the app skips slots that already hold the right station.
+- The `SSTPN` reply sometimes comes in pieces first (`SSTPNA1?`, `009090`, then the full line).
+- `TPMEMORY` is ignored while the receiver is muted (`MUON`). The app turns the volume down to
+  −70 dB instead, and puts it back afterwards.
+- Switching band (`TMFM` / `TMAM`) recalls the last preset used on that band, which tells the
+  app which row memory mode will open on.
 - FM and AM each remember their own last row. That's where memory mode opens after you tune
   away, and `TP<slot>` doesn't change it for the other band.
 - `TPUP` / `TPDOWN` walk the cursor through all 56 slots (B8 → C1 tested; G8 → A1 is assumed).
@@ -105,10 +123,11 @@ it learns the right starting point and rewrites both slots. AM works the same wa
    M (keep in mono), T (hear in mono first) or B (back).
 3. **Scan FM band**, then **Review scan results** to add the stations above 102.3.
    **Add by frequency** adds any the seek skipped.
-4. **Write to receiver.** About 10 s per slot, muted meanwhile. Only your stations' slots are
-   written. Unused slots can't be emptied over RS-232: either set **Preset Skip** for them in the
-   receiver's on-screen setup (the front panel then skips them), or tick "also overwrite unused
-   slots" to fill them with copies of your stations.
+4. **Write to receiver.** About 10 s per slot (slots already right are skipped), with the volume
+   turned right down meanwhile. Only your stations' slots are written. Unused slots can't be
+   emptied over RS-232: either set **Preset Skip** for them in the receiver's on-screen setup
+   (the front panel then skips them), or tick "also overwrite unused slots" to fill them with
+   copies of your stations.
 
 The **Radio** tab's buttons tune by frequency either way, so they work even before you write.
 
