@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+
+# Local tooling / editor
+.claude/
+.vscode/
+.idea/
+
+# Denon's manuals are copyrighted: link to them, don't commit them
+*.pdf
+
+# A personal config copied in by accident
+config.json

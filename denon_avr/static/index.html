@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AVR-2307CI Remote</title>
+<style>
+:root{
+  --bg:#141414; --panel:#1e1e1e; --panel2:#262626; --line:#333; --text:#e8e6e1; --dim:#9a968e;
+  --vfd:#7fd6c6; --accent:#e0a84c; --on:#5fb36a; --warn:#d9534f; --r:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;flex-wrap:wrap}
+header h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.04em}
+header h1 span{color:var(--dim);font-weight:400}
+.conn{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.dot.ok{background:var(--on)}
+.dot.half{background:var(--accent)}
+nav{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+nav button{background:none;border:0;color:var(--dim);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.active{background:var(--panel2);color:var(--text)}
+main{max-width:980px;margin:0 auto;padding:16px}
+section.tab{display:none}
+section.tab.active{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 12px;font-weight:600}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+button.b{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 12px;font:inherit;cursor:pointer;min-height:44px}
+button.b:hover{border-color:#555}
+button.b.sel{border-color:var(--accent);color:var(--accent);background:#2b2418}
+button.b.small{min-height:32px;padding:5px 10px;font-size:13px}
+button.b.primary{background:var(--accent);color:#1a1408;border-color:var(--accent);font-weight:600}
+button.b.danger{color:var(--warn)}
+button.b:disabled{opacity:.4;cursor:default}
+.display{background:#0b0f0e;border:1px solid #20302c;border-radius:8px;padding:14px 18px;font-family:ui-monospace,"DejaVu Sans Mono",monospace;color:var(--vfd);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.display .big{font-size:30px;letter-spacing:.04em}
+.display .sub{font-size:13px;opacity:.85}
+.power{width:44px;height:44px;border-radius:50%;padding:0;font-size:20px}
+.power.on{color:var(--on);border-color:var(--on)}
+.vol{display:flex;align-items:center;gap:12px}
+.vol .num{font:600 34px ui-monospace,monospace;min-width:150px;text-align:center}
+.vol button{width:56px;height:56px;font-size:26px}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--accent)}
+input[type=text],input[type=number],select{background:#111;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 8px;font:inherit}
+input[type=number]{width:90px}
+.muted{color:var(--dim);font-size:13px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:4px 6px;border-bottom:1px solid #2a2a2a;text-align:left;font-size:14px}
+th{color:var(--dim);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+td input[type=text]{width:100%}
+tr.current td{background:#2b2418}
+.presetgrid{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+.presetgrid button{text-align:left;min-height:52px}
+.presetgrid .slot{font-size:11px;color:var(--dim);display:block}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:4px 6px 4px 10px;margin:3px;font-size:13px}
+.chip button{background:none;border:0;color:var(--accent);cursor:pointer;font-size:16px;padding:0 4px}
+.chip.used{opacity:.45}
+.bar{height:6px;background:#111;border-radius:3px;overflow:hidden;margin:8px 0}
+.bar div{height:100%;background:var(--accent);width:0;transition:width .3s}
+.log{font:12px ui-monospace,monospace;background:#0e0e0e;border-radius:6px;padding:8px;height:220px;overflow:auto;white-space:pre}
+.log .tx{color:var(--accent)} .log .rx{color:var(--vfd)}
+.dpad{display:grid;grid-template-columns:repeat(3,56px);gap:6px}
+.dpad button{width:56px;height:56px}
+.ch{display:grid;grid-template-columns:48px 1fr 70px;gap:10px;align-items:center;margin:4px 0}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#3a2020;border:1px solid var(--warn);padding:10px 16px;border-radius:8px;display:none;max-width:90vw;z-index:10}
+.hint{background:#1b1a14;border-left:3px solid var(--accent);padding:8px 12px;border-radius:4px;font-size:13px;color:#cfc8b6;margin:8px 0}
+label.ck{display:flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>DENON <span>AVR-2307CI</span></h1>
+  <div class="conn"><div class="dot" id="dot"></div><span id="connText">connecting…</span></div>
+  <nav id="nav">
+    <button data-tab="listen" class="active">Listen</button>
+    <button data-tab="radio">Radio</button>
+    <button data-tab="presets">Presets</button>
+    <button data-tab="sound">Sound</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+</header>
+<main>
+
+<!-- ======================= LISTEN ======================= -->
+<section class="tab active" id="tab-listen">
+  <div class="display">
+    <div><div class="big" id="dInput">—</div><div class="sub" id="dSurround">—</div></div>
+    <div style="text-align:right"><div class="big" id="dVol">—</div><div class="sub" id="dExtra"></div></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <button class="b power" id="btnPower" title="Power">⏻</button>
+        <span id="powerText" class="muted"></span>
+      </div>
+      <button class="b" id="btnMute">Mute</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Volume</h2>
+    <div class="vol">
+      <button class="b" id="volDown">−</button>
+      <div class="num" id="volNum">—</div>
+      <button class="b" id="volUp">+</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="muted">−80</span>
+      <input type="range" id="volSlider" min="-80" max="0" step="0.5">
+      <span class="muted" id="volCapLabel">0</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Input</h2>
+    <div class="grid" id="inputGrid"></div>
+  </div>
+
+  <div class="card">
+    <h2>Surround mode</h2>
+    <div class="grid" id="surroundGrid"></div>
+    <div id="psModeRow" style="margin-top:12px">
+      <div class="muted" style="margin-bottom:6px">Decoder flavour (for Pro Logic II / Neo:6)</div>
+      <div class="row" id="psModeBtns"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= RADIO ======================= -->
+<section class="tab" id="tab-radio">
+  <div class="display">
+    <div><div class="big" id="rFreq">—</div><div class="sub" id="rName"></div></div>
+    <div style="text-align:right"><div class="big" id="rPreset">—</div><div class="sub" id="rMode"></div></div>
+  </div>
+  <div class="card" id="radioOffHint" style="display:none">
+    <div class="row"><span>The tuner isn't the current input.</span><button class="b primary" id="btnToTuner">Switch to Radio</button></div>
+  </div>
+  <div class="card">
+    <div class="row">
+      <button class="b" data-cmd="TMFM" id="bandFM">FM</button>
+      <button class="b" data-cmd="TMAM" id="bandAM">AM</button>
+      <span style="width:12px"></span>
+      <button class="b" id="seekDown" title="Seek down">⏮ Seek</button>
+      <button class="b" id="seekUp" title="Seek up">Seek ⏭</button>
+      <span style="width:12px"></span>
+      <input type="text" id="tuneInput" placeholder="e.g. 101.1 or 1050" size="12">
+      <button class="b" id="btnTune">Tune</button>
+      <button class="b" id="btnStereo" title="AUTO mode = stereo, MANUAL = mono (can help weak stations)">Stereo</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">Presets</h2>
+      <input type="checkbox" id="showEmpty" hidden>
+    </div>
+    <div class="presetgrid" id="presetGrid"></div>
+    <p class="muted" id="presetGridHint"></p>
+  </div>
+</section>
+
+<!-- ======================= PRESETS ======================= -->
+<section class="tab" id="tab-presets">
+  <div class="card">
+    <h2>Your stations</h2>
+    <p class="muted" style="margin-top:0">Pick the stations you want, at any frequency. The Radio tab's buttons tune straight to them
+      (in mono where you've ticked it). <b>Write to receiver</b> also stores them in the receiver's own preset memory,
+      so its front-panel preset buttons get them too.</p>
+    <div class="row">
+      <button class="b" id="btnScanFM">Scan FM band</button>
+      <button class="b" id="btnScanAM">Scan AM band</button>
+      <button class="b" id="btnRead">Import the receiver's presets</button>
+      <button class="b primary" id="btnWrite">Write to receiver</button>
+    </div>
+    <label class="ck muted" style="margin-top:8px"><input type="checkbox" id="fillUnused">
+      When writing, also overwrite unused slots with copies of your stations</label>
+    <p class="muted" style="margin:6px 0 0">Unused slots can't be emptied over RS-232. To have the front panel skip them, set
+      <b>Preset Skip</b> in the receiver's on-screen setup (Settings tab → on-screen menu buttons), or tick the box above.</p>
+    <div id="taskBox" style="display:none;margin-top:12px">
+      <div class="row" style="justify-content:space-between"><span id="taskMsg"></span><button class="b small danger" id="btnCancel">Cancel</button></div>
+      <div class="bar"><div id="taskBar"></div></div>
+    </div>
+    <div id="taskResult" class="hint" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2>Weed out weak stations</h2>
+    <p class="muted" style="margin-top:0">Listen to each station in turn and keep or drop it. Mono often cleans up a hissy station; try it before dropping one.</p>
+    <div class="row" id="reviewStart">
+      <button class="b" id="btnReviewList">Review my list</button>
+      <button class="b" id="btnReviewScan">Review scan results</button>
+    </div>
+    <div id="reviewBox" style="display:none">
+      <div class="display" style="margin:8px 0">
+        <div><div class="big" id="rvFreq">—</div><div class="sub" id="rvInfo"></div></div>
+        <div style="text-align:right"><div class="sub" id="rvCount"></div><div class="sub" id="rvTally"></div></div>
+      </div>
+      <div class="row">
+        <button class="b primary" id="rvKeep" title="K">Keep <span class="muted">(K)</span></button>
+        <button class="b" id="rvMono" title="M">Keep in mono <span class="muted">(M)</span></button>
+        <button class="b danger" id="rvDrop" title="D">Drop <span class="muted">(D)</span></button>
+        <span style="width:10px"></span>
+        <button class="b small" id="rvTryMono" title="T">Hear it in mono <span class="muted">(T)</span></button>
+        <button class="b small" id="rvBack" title="B">Back <span class="muted">(B)</span></button>
+        <button class="b small" id="rvStop">Stop</button>
+      </div>
+    </div>
+    <div id="reviewDone" class="hint" style="display:none"></div>
+  </div>
+
+  <div class="card" id="scanCard" style="display:none">
+    <h2>Stations found by scan</h2>
+    <p class="muted" style="margin-top:0">Click + to put one in the next empty slot. Faded ones are already in your list.
+      The seek only stops on reasonably strong signals; add weaker ones by frequency below.</p>
+    <div id="scanList"></div>
+    <div class="row" style="margin-top:8px"><button class="b small" id="btnAddAllScan">Add all not yet listed</button></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Slots <span id="slotCount" class="muted"></span></h2>
+      <div class="row">
+        <input type="text" id="addFreq" placeholder="add frequency" size="12">
+        <button class="b small" id="btnAddFreq">Add</button>
+        <button class="b small" id="btnSort">Sort by frequency</button>
+        <button class="b small danger" id="btnClearAll">Clear all</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th style="width:48px">Slot</th><th style="width:120px">Frequency</th><th>Name</th><th style="width:60px">Mono</th><th style="width:150px"></th></tr></thead>
+      <tbody id="presetTable"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ======================= SOUND ======================= -->
+<section class="tab" id="tab-sound">
+  <div class="card">
+    <h2>Channel levels <span class="muted" style="text-transform:none;letter-spacing:0">(current surround mode)</span></h2>
+    <div id="chanLevels"></div>
+    <p class="muted">Channels that don't play in this surround mode report 0 dB and don't change.</p>
+  </div>
+  <div class="card">
+    <h2>Processing</h2>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Night mode</span>
+      <button class="b small" data-cmd="PSNIGHT ON" data-st="night" data-val="true">On</button>
+      <button class="b small" data-cmd="PSNIGHT OFF" data-st="night" data-val="false">Off</button>
+      <span class="muted">compresses Dolby Digital dynamics</span>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Cinema EQ</span>
+      <button class="b small" data-cmd="PSCINEMA EQ.ON" data-st="cinema_eq" data-val="true">On</button>
+      <button class="b small" data-cmd="PSCINEMA EQ.OFF" data-st="cinema_eq" data-val="false">Off</button>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Tone defeat</span>
+      <button class="b small" data-cmd="PSTONE DEFEAT ON" data-st="tone_defeat" data-val="true">On</button>
+      <button class="b small" data-cmd="PSTONE DEFEAT OFF" data-st="tone_defeat" data-val="false">Off</button>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Room EQ</span>
+      <button class="b small" data-cmd="PSROOM EQ:NORMAL" data-st="room_eq" data-val="NORMAL">Normal</button>
+      <button class="b small" data-cmd="PSROOM EQ:FRONT" data-st="room_eq" data-val="FRONT">Front</button>
+      <button class="b small" data-cmd="PSROOM EQ:FLAT" data-st="room_eq" data-val="FLAT">Flat</button>
+      <button class="b small" data-cmd="PSROOM EQ:MANUAL" data-st="room_eq" data-val="MANUAL">Manual</button>
+      <button class="b small" data-cmd="PSROOM EQ:OFF" data-st="room_eq" data-val="OFF">Off</button>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Front speakers</span>
+      <button class="b small" data-cmd="PSFRONT SPA" data-st="front_sp" data-val="SPA">A</button>
+      <button class="b small" data-cmd="PSFRONT SPB" data-st="front_sp" data-val="SPB">B</button>
+      <button class="b small" data-cmd="PSFRONT A+B" data-st="front_sp" data-val="A+B">A+B</button>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Surround back</span>
+      <button class="b small" data-cmd="PSSB:MTRX ON">Matrix</button>
+      <button class="b small" data-cmd="PSSB:PL2X CINEMA">PLIIx Cinema</button>
+      <button class="b small" data-cmd="PSSB:PL2X MUSIC">PLIIx Music</button>
+      <button class="b small" data-cmd="PSSB:NON MTRX">Non-matrix</button>
+      <button class="b small" data-cmd="PSSB:OFF">Off</button>
+      <span class="muted" id="sbNow"></span>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <span style="width:130px">Audio delay</span>
+      <input type="range" id="delaySlider" min="0" max="200" step="10" style="max-width:300px">
+      <span id="delayVal" class="muted"></span>
+    </div>
+    <div class="row">
+      <span style="width:130px">Input mode</span>
+      <button class="b small" data-cmd="SDAUTO" data-st="input_mode" data-val="AUTO">Auto</button>
+      <button class="b small" data-cmd="SDPCM" data-st="input_mode" data-val="PCM">PCM</button>
+      <button class="b small" data-cmd="SDDTS" data-st="input_mode" data-val="DTS">DTS</button>
+      <button class="b small" data-cmd="SDANALOG" data-st="input_mode" data-val="ANALOG">Analog</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Zone 2</h2>
+    <div class="row">
+      <button class="b small" data-cmd="Z2ON" data-st="z2_power" data-val="ON">On</button>
+      <button class="b small" data-cmd="Z2OFF" data-st="z2_power" data-val="OFF">Off</button>
+      <select id="z2Source"></select>
+      <button class="b small" data-cmd="Z2DOWN">Vol −</button>
+      <button class="b small" data-cmd="Z2UP">Vol +</button>
+      <span class="muted" id="z2Info"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= SETTINGS ======================= -->
+<section class="tab" id="tab-settings">
+  <div class="card">
+    <h2>Connection</h2>
+    <div class="row">
+      <select id="portSelect"></select>
+      <input type="text" id="portCustom" placeholder="or type a device path" size="22">
+      <button class="b small" id="btnConnect">Connect</button>
+      <button class="b small" id="btnRefresh">Refresh status</button>
+    </div>
+    <p class="muted" id="connDetail"></p>
+  </div>
+
+  <div class="card">
+    <h2>Inputs</h2>
+    <p class="muted" style="margin-top:0">The receiver itself can't hide inputs, so this app just shows the ones you tick.
+      Names here are only for this app (the receiver's own display can be renamed under Setup → Audio Input Setup → Function Rename).</p>
+    <table><tbody id="inputCfg"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>Volume limit</h2>
+    <div class="row">
+      <span>Highest volume this app will set:</span>
+      <input type="number" id="maxVol" min="-60" max="18" step="0.5"> dB
+      <span class="muted">(0 dB is "reference"; most rooms sit around −40 to −20)</span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span>+/− step:</span>
+      <select id="volStep"><option value="0.5">0.5 dB</option><option value="1">1 dB</option><option value="2">2 dB</option><option value="5">5 dB</option></select>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Surround buttons shown</h2>
+    <div class="grid" id="surroundCfg"></div>
+  </div>
+
+  <div class="card">
+    <h2>On-screen setup menu</h2>
+    <p class="muted" style="margin-top:0">The remote's menu buttons, for the receiver's own setup screens on your monitor
+      (speaker setup, HDMI/digital input assignment, Function Rename, Preset Skip…).</p>
+    <div class="row" style="align-items:flex-start;gap:24px">
+      <div class="dpad">
+        <span></span><button class="b" data-cmd="SSCUP">▲</button><span></span>
+        <button class="b" data-cmd="SSCLT">◀</button><button class="b" data-cmd="SSENT">OK</button><button class="b" data-cmd="SSCRT">▶</button>
+        <span></span><button class="b" data-cmd="SSCDN">▼</button><span></span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="b small" data-cmd="SSMEN ON">Open system setup</button>
+        <button class="b small" data-cmd="SSMEN OFF">Close system setup</button>
+        <button class="b small" data-cmd="PSMEN ON">Open surround parameters</button>
+        <button class="b small" data-cmd="PSMEN OFF">Close surround parameters</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Raw command &amp; log</h2>
+    <div class="row" style="margin-bottom:8px">
+      <input type="text" id="rawCmd" placeholder="e.g. MV? or SICD" size="24">
+      <button class="b small" id="btnRaw">Send</button>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let S = {}, CFG = null, INPUTS = [], MODES = [], TASK = {}, CONN = {}, PORTS = [];
+let scanResults = [];
+let volDragging = false;
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',4000); }
+async function post(path, body={}){
+  const r = await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok || j.ok===false){ toast(j.error || ('Request failed: '+r.status)); throw new Error(j.error); }
+  return j;
+}
+const cmd = (...cmds) => post('/api/cmd',{cmds}).catch(()=>{});
+let cfgTimer=null;
+function saveConfig(part){ Object.assign(CFG, part); clearTimeout(cfgTimer); const p={...part}; cfgTimer=setTimeout(()=>post('/api/config', p).catch(()=>{}), 300); }
+function savePresets(){ saveConfig({presets: CFG.presets}); }
+
+// ---------- formatting
+const fmtDb = v => v==null ? '—' : (v<=-80.5 ? '---' : (v>0?'+':'')+v.toFixed(1)+' dB');
+function fmtFreq(band,f){ if(f==null) return '—'; return band==='AM' ? `${Math.round(f)} kHz AM` : `${Number(f).toFixed(1)} MHz FM`; }
+function shortFreq(band,f){ if(f==null) return ''; return band==='AM' ? `${Math.round(f)} AM` : `${Number(f).toFixed(1)}`; }
+function inputLabel(code){ if(!code) return '…'; return (CFG && CFG.inputs[code] && CFG.inputs[code].label) || code; }
+function prettyMode(m){
+  if(!m) return '—';
+  const known = Object.fromEntries(MODES); if(known[m]) return known[m];
+  return m.replace('DOLBY PL2X','Dolby PLIIx').replace('DOLBY PL2','Dolby PLII').replace(/ C$/,' Cinema').replace(/ M$/,' Music').replace(/ G$/,' Game')
+          .replace('DOLBY D','Dolby Digital').replace('DOLBY DIGITAL','Dolby Digital').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase()).replace('Dts','DTS').replace('Pliix','PLIIx').replace('Plii','PLII');
+}
+function parseFreq(txt){
+  const v = parseFloat(String(txt).replace(/[^0-9.]/g,''));
+  if(!isFinite(v)) return null;
+  if(v>=520 && v<=1710) return {band:'AM', freq: Math.round(v/10)*10};
+  if(v>=87.5 && v<=107.9) return {band:'FM', freq: Math.round(v*10)/10};
+  return null;
+}
+// The receiver reports PSMODE as e.g. "PL2X C" / "PL2 M" / "NEO:6 C" rather than CINEMA/MUSIC.
+function psFlavour(v){
+  if(!v) return v;
+  if(/CINEMA|(^| )C$/.test(v)) return 'CINEMA';
+  if(/MUSIC|(^| )M$/.test(v)) return 'MUSIC';
+  if(/GAME|(^| )G$/.test(v)) return 'GAME';
+  if(/PRO LOGIC/.test(v)) return 'PRO LOGIC';
+  return v;
+}
+const isStandard = m => m && /DOLBY|DTS|NEO|PL2|PRO LOGIC/.test(m);
+
+// ---------- tabs
+$$('#nav button').forEach(b=>b.onclick=()=>{
+  $$('#nav button').forEach(x=>x.classList.toggle('active',x===b));
+  $$('section.tab').forEach(s=>s.classList.toggle('active', s.id==='tab-'+b.dataset.tab));
+  location.hash=b.dataset.tab;
+});
+if(location.hash){ const b=$(`#nav button[data-tab="${location.hash.slice(1)}"]`); if(b) b.click(); }
+
+// generic data-cmd buttons
+document.addEventListener('click', e=>{
+  const b = e.target.closest('[data-cmd]'); if(!b) return;
+  cmd(b.dataset.cmd);
+});
+
+// ---------- listen tab
+$('#btnPower').onclick = ()=> cmd(S.power==='ON' ? 'PWSTANDBY' : 'PWON');
+$('#btnMute').onclick = ()=> cmd(S.mute ? 'MUOFF' : 'MUON');
+function stepVol(dir){
+  const step = Number(CFG.volume_step_db||1);
+  if(S.volume==null){ cmd(dir>0?'MVUP':'MVDOWN'); return; }
+  setVol(Math.max(-80, Math.min(CFG.max_volume_db, S.volume + dir*step)));
+}
+function setVol(db){ db=Math.round(db*2)/2; const n=db+80, w=Math.floor(n); cmd('MV'+String(w).padStart(2,'0')+(n-w?'5':'')); }
+$('#volUp').onclick=()=>stepVol(1); $('#volDown').onclick=()=>stepVol(-1);
+const vs=$('#volSlider');
+vs.oninput=()=>{ volDragging=true; $('#volNum').textContent=fmtDb(Number(vs.value)); };
+vs.onchange=()=>{ volDragging=false; setVol(Number(vs.value)); };
+
+function renderInputs(){
+  const g=$('#inputGrid'); g.innerHTML='';
+  INPUTS.forEach(([code])=>{
+    const c=CFG.inputs[code]; if(!c||!c.show) return;
+    const b=document.createElement('button'); b.className='b'; b.textContent=c.label||code; b.dataset.input=code;
+    b.onclick=()=>cmd('SI'+code); g.appendChild(b);
+  });
+  const s=$('#surroundGrid'); s.innerHTML='';
+  MODES.forEach(([code,label])=>{
+    if(!CFG.surround_shown.includes(code)) return;
+    const b=document.createElement('button'); b.className='b'; b.textContent=label; b.dataset.mode=code;
+    b.onclick=()=>cmd('MS'+code); s.appendChild(b);
+  });
+  const p=$('#psModeBtns'); p.innerHTML='';
+  [['CINEMA','Cinema'],['MUSIC','Music'],['GAME','Game'],['PRO LOGIC','Pro Logic']].forEach(([v,l])=>{
+    const b=document.createElement('button'); b.className='b small'; b.textContent=l; b.dataset.ps=v; b.onclick=()=>cmd('PSMODE:'+v); p.appendChild(b);
+  });
+  const z=$('#z2Source'); z.innerHTML='<option value="">Zone 2 source…</option><option value="SOURCE">Same as main</option>';
+  INPUTS.forEach(([code])=>{ const o=document.createElement('option'); o.value=code; o.textContent=inputLabel(code); z.appendChild(o); });
+  z.onchange=()=>{ if(z.value) cmd('Z2'+z.value); };
+}
+
+function modeMatches(btnMode, cur){
+  if(!cur) return false;
+  if(btnMode===cur) return true;
+  if(btnMode==='DOLBY PL2') return isStandard(cur);
+  if(btnMode==='5CH STEREO') return /CH STEREO/.test(cur);
+  return false;
+}
+
+// ---------- radio tab
+function presetName(slot){ const p=CFG.presets.find(x=>x.slot===slot); return p ? p.name : ''; }
+function presetFor(band,f){ return CFG.presets.find(p=>p.freq!=null && p.band===band && Math.abs(p.freq-f)<0.05); }
+function renderPresetGrid(){
+  const g=$('#presetGrid'); g.innerHTML='';
+  const showEmpty=$('#showEmpty').checked;
+  let n=0;
+  CFG.presets.forEach(p=>{
+    if(p.freq==null && !showEmpty) return; n++;
+    const b=document.createElement('button'); b.className='b'; b.dataset.slot=p.slot;
+    b.innerHTML=`<span class="slot">${p.slot}${p.freq!=null?' · '+shortFreq(p.band,p.freq):''}</span>${escapeHtml(p.name|| (p.freq!=null?shortFreq(p.band,p.freq):'(empty)'))}`;
+    b.onclick=()=>tuneStation(p); g.appendChild(b);
+  });
+  $('#presetGridHint').textContent = n ? '' : 'No stations yet. Use the Presets tab to scan and pick stations, or import the receiver\'s presets.';
+  updateRadioSel();
+}
+$('#showEmpty').onchange=renderPresetGrid;
+$('#btnToTuner').onclick=()=>cmd('SITUNER');
+$('#seekUp').onclick=()=>cmd('TMAUTO','TFUP');
+$('#seekDown').onclick=()=>cmd('TMAUTO','TFDOWN');
+$('#btnStereo').onclick=()=>cmd(S.tuner_mode==='MANUAL'?'TMAUTO':'TMMANUAL');
+function tuneTo(txt){
+  const f=parseFreq(txt); if(!f){ toast('Enter an FM frequency (87.5–107.9) or AM (520–1710)'); return; }
+  const cmds=[]; if(S.input!=='TUNER') cmds.push('SITUNER');
+  if(S.tuner_band!==f.band) cmds.push('TM'+f.band);
+  cmds.push('TF'+String(Math.round(f.freq*100)).padStart(6,'0'));
+  cmd(...cmds);
+}
+$('#btnTune').onclick=()=>tuneTo($('#tuneInput').value);
+$('#tuneInput').onkeydown=e=>{ if(e.key==='Enter') tuneTo(e.target.value); };
+// Tune straight to a station from the app's list (works whether or not it's been written to the receiver).
+function tuneStation(p){
+  if(p.freq==null) return;
+  const cmds=[]; if(S.input!=='TUNER') cmds.push('SITUNER');
+  if(S.tuner_band!==p.band) cmds.push('TM'+p.band);
+  cmds.push('TF'+String(Math.round(p.freq*100)).padStart(6,'0'));
+  if(p.band==='FM') cmds.push(p.mono?'TMMANUAL':'TMAUTO');   // AM is mono anyway
+  cmd(...cmds);
+}
+function currentSlot(){
+  if(S.input!=='TUNER' || S.tuner_freq==null) return null;
+  const p=presetFor(S.tuner_band,S.tuner_freq); return p ? p.slot : null;
+}
+function updateRadioSel(){
+  const cur=currentSlot();
+  $$('#presetGrid button').forEach(b=>b.classList.toggle('sel', !!cur && b.dataset.slot===cur));
+}
+
+// ---------- presets tab
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function renderPresetTable(){
+  const tb=$('#presetTable'); tb.innerHTML='';
+  CFG.presets.forEach((p,i)=>{
+    const tr=document.createElement('tr'); tr.dataset.slot=p.slot;
+    tr.innerHTML=`<td>${p.slot}</td>
+      <td><input type="text" class="f" size="9" value="${p.freq!=null?shortFreq(p.band,p.freq):''}" placeholder="—"></td>
+      <td><input type="text" class="n" maxlength="24" value="${escapeHtml(p.name||'')}" placeholder="name (optional)"></td>
+      <td>${p.band==='AM' ? '<span class="muted" title="AM is always mono">–</span>' : `<input type="checkbox" class="m" ${p.mono?'checked':''} title="Store in mono (MANUAL mode) – can clean up a weak, hissy station">`}</td>
+      <td class="row" style="gap:4px;flex-wrap:nowrap">
+        <button class="b small up" title="Move up">↑</button><button class="b small dn" title="Move down">↓</button>
+        <button class="b small play" title="Tune to this frequency now">▶</button>
+        <button class="b small clr danger" title="Clear">✕</button></td>`;
+    const fi=tr.querySelector('.f');
+    fi.onchange=()=>{
+      if(!fi.value.trim()){ p.freq=null; savePresets(); renderAfterPresetChange(); return; }
+      const f=parseFreq(fi.value); if(!f){ toast('Not a valid FM/AM frequency'); fi.value=p.freq!=null?shortFreq(p.band,p.freq):''; return; }
+      p.band=f.band; p.freq=f.freq; fi.value=shortFreq(p.band,p.freq); savePresets(); renderAfterPresetChange();
+    };
+    tr.querySelector('.n').oninput=e=>{ p.name=e.target.value; savePresets(); renderPresetGrid(); };
+    const mi=tr.querySelector('.m'); if(mi) mi.onchange=e=>{ p.mono=e.target.checked; savePresets(); };
+    tr.querySelector('.play').onclick=()=>tuneStation(p);
+    tr.querySelector('.clr').onclick=()=>{ Object.assign(p,{freq:null,name:'',mono:false}); savePresets(); renderAfterPresetChange(); };
+    tr.querySelector('.up').onclick=()=>swap(i,i-1);
+    tr.querySelector('.dn').onclick=()=>swap(i,i+1);
+    tb.appendChild(tr);
+  });
+  const used=CFG.presets.filter(p=>p.freq!=null).length;
+  $('#slotCount').textContent=`— ${used} of 56 used`;
+  highlightCurrentRow();
+}
+function swap(i,j){
+  if(j<0||j>=56) return; const a=CFG.presets[i], b=CFG.presets[j];
+  for(const k of ['band','freq','name','mono']){ const t=a[k]; a[k]=b[k]; b[k]=t; }
+  savePresets(); renderAfterPresetChange();
+}
+function renderAfterPresetChange(){ renderPresetTable(); renderPresetGrid(); renderScan(); }
+function highlightCurrentRow(){ const cur=currentSlot(); $$('#presetTable tr').forEach(tr=>tr.classList.toggle('current', !!cur && tr.dataset.slot===cur)); }
+function addStation(band,freq){
+  if(presetFor(band,freq)) return false;
+  const slot=CFG.presets.find(p=>p.freq==null); if(!slot){ toast('All 56 slots are used'); return false; }
+  Object.assign(slot,{band,freq,name:'',mono:false}); return true;
+}
+$('#btnAddFreq').onclick=()=>{ const f=parseFreq($('#addFreq').value); if(!f){toast('Not a valid FM/AM frequency');return;} if(addStation(f.band,f.freq)){ savePresets(); renderAfterPresetChange(); $('#addFreq').value=''; } else if(presetFor(f.band,f.freq)) toast('Already in the list'); };
+$('#addFreq').onkeydown=e=>{ if(e.key==='Enter') $('#btnAddFreq').click(); };
+$('#btnSort').onclick=()=>{
+  const used=CFG.presets.filter(p=>p.freq!=null).map(p=>({...p}));
+  used.sort((a,b)=> (a.band===b.band? a.freq-b.freq : (a.band==='FM'?-1:1)));
+  CFG.presets.forEach((p,i)=>{ const u=used[i]; Object.assign(p, u?{band:u.band,freq:u.freq,name:u.name,mono:u.mono}:{band:'FM',freq:null,name:'',mono:false}); });
+  savePresets(); renderAfterPresetChange();
+};
+$('#btnClearAll').onclick=()=>{ if(!confirm('Clear all 56 slots in this app? (The receiver is not changed until you write.)')) return; CFG.presets.forEach(p=>Object.assign(p,{freq:null,name:'',mono:false})); savePresets(); renderAfterPresetChange(); };
+
+function renderScan(){
+  if(!scanResults.length){ $('#scanCard').style.display='none'; return; }
+  $('#scanCard').style.display='';
+  const l=$('#scanList'); l.innerHTML='';
+  scanResults.forEach(s=>{
+    const used=!!presetFor(s.band,s.freq);
+    const c=document.createElement('span'); c.className='chip'+(used?' used':'');
+    c.innerHTML=`${shortFreq(s.band,s.freq)} <button title="Listen">▶</button>${used?'':'<button title="Add">+</button>'}`;
+    const [play,add]=c.querySelectorAll('button');
+    play.onclick=()=>tuneTo(String(s.freq));
+    if(add) add.onclick=()=>{ if(addStation(s.band,s.freq)){ savePresets(); renderAfterPresetChange(); } };
+    l.appendChild(c);
+  });
+}
+$('#btnAddAllScan').onclick=()=>{ let any=false; scanResults.forEach(s=>{ any = addStation(s.band,s.freq) || any; }); if(any){ savePresets(); renderAfterPresetChange(); } };
+
+$('#btnScanFM').onclick=()=>post('/api/task/scan',{band:'FM'}).catch(()=>{});
+$('#btnScanAM').onclick=()=>post('/api/task/scan',{band:'AM'}).catch(()=>{});
+$('#btnRead').onclick=()=>{ if(confirm('Read all 56 presets from the receiver into this list? This replaces the frequencies here (names are kept where the frequency matches). Takes about a minute.')) post('/api/task/read').catch(()=>{}); };
+function writeEntries(){
+  const filled=CFG.presets.filter(p=>p.freq!=null);
+  if(!$('#fillUnused').checked || !filled.length) return CFG.presets;
+  let k=0;
+  return CFG.presets.map(p=> p.freq!=null ? p : {...filled[k++ % filled.length], slot:p.slot, name:''});
+}
+$('#btnWrite').onclick=()=>{
+  const n=CFG.presets.filter(p=>p.freq!=null).length;
+  if(!n){ toast('No stations in the list yet'); return; }
+  const fill=$('#fillUnused').checked && n<56;
+  const msg = fill
+    ? `Write all 56 slots to the receiver: your ${n} station(s), with the ${56-n} unused slot(s) filled by repeating them? Everything on the receiver is overwritten. Takes about 10 seconds per slot (roughly ${Math.ceil(56*10/60)} minutes); the receiver is muted meanwhile.`
+    : `Write ${n} preset(s) to the receiver? Each slot you've filled is overwritten on the receiver (empty slots are left alone). Takes about 10 seconds per slot (roughly ${Math.ceil(n*10/60)} minute(s)); the receiver is muted meanwhile.`;
+  if(!confirm(msg)) return;
+  clearTimeout(cfgTimer);
+  post('/api/config',{presets:CFG.presets}).then(()=>post('/api/task/write',{entries:writeEntries()})).catch(()=>{});
+};
+
+// ---------- review (keep / drop)
+let RV=null;  // {mode:'list'|'scan', items:[{band,freq,slot?}], i, kept, dropped, hist:[]}
+function stationLabel(band,f){ return band==='AM' ? `${Math.round(f)} AM` : `${Number(f).toFixed(1)} FM`; }
+function startReview(mode){
+  if(TASK && TASK.running){ toast('Wait for the current job to finish'); return; }
+  const items = mode==='list'
+    ? CFG.presets.filter(p=>p.freq!=null).map(p=>({band:p.band,freq:p.freq,slot:p.slot}))
+    : scanResults.filter(s=>!presetFor(s.band,s.freq)).map(s=>({band:s.band,freq:s.freq}));
+  if(!items.length){ toast(mode==='list' ? 'Your list is empty' : 'No new scan results to review (scan first)'); return; }
+  RV={mode, items, i:0, kept:0, dropped:0, hist:[]};
+  $('#reviewStart').style.display='none'; $('#reviewBox').style.display=''; $('#reviewDone').style.display='none';
+  const pre=[]; if(S.mute) pre.push('MUOFF'); if(S.input!=='TUNER') pre.push('SITUNER');
+  if(pre.length) cmd(...pre);
+  showReviewItem();
+}
+function showReviewItem(){
+  if(!RV) return;
+  if(RV.i>=RV.items.length){ endReview(); return; }
+  const it=RV.items[RV.i];
+  const p = it.slot ? CFG.presets.find(q=>q.slot===it.slot) : null;
+  $('#rvFreq').textContent=stationLabel(it.band,it.freq);
+  $('#rvInfo').textContent = p ? `slot ${p.slot}${p.name?' · '+p.name:''}${p.mono?' · mono':''}` : 'from scan';
+  $('#rvCount').textContent=`${RV.i+1} of ${RV.items.length}`;
+  $('#rvTally').textContent=`kept ${RV.kept} · dropped ${RV.dropped}`;
+  $('#rvBack').disabled = !RV.hist.length;
+  RV.mono=false; $('#rvTryMono').classList.remove('sel');
+  const cmds=[]; if(S.tuner_band!==it.band) cmds.push('TM'+it.band);
+  cmds.push('TF'+String(Math.round(it.freq*100)).padStart(6,'0'), 'TMAUTO');
+  cmd(...cmds);
+}
+function reviewDecide(choice){
+  if(!RV || RV.i>=RV.items.length) return;
+  const it=RV.items[RV.i];
+  const undo={i:RV.i, choice};
+  if(RV.mode==='list'){
+    const p=CFG.presets.find(q=>q.slot===it.slot);
+    undo.prev={...p};
+    if(choice==='drop'){ Object.assign(p,{freq:null,name:'',mono:false}); }
+    else { p.mono = choice==='mono'; }
+  } else {
+    if(choice!=='drop'){
+      if(!addStation(it.band,it.freq)){ return; }
+      const p=presetFor(it.band,it.freq); p.mono = choice==='mono'; undo.addedSlot=p.slot;
+    }
+    scanResults = scanResults.filter(s=>!(s.band===it.band && Math.abs(s.freq-it.freq)<0.05)) ;
+    undo.scanItem=it;
+  }
+  if(choice==='drop') RV.dropped++; else RV.kept++;
+  RV.hist.push(undo); RV.i++;
+  savePresets(); renderAfterPresetChange(); showReviewItem();
+}
+function reviewBack(){
+  if(!RV || !RV.hist.length) return;
+  const u=RV.hist.pop();
+  if(RV.mode==='list'){ const p=CFG.presets.find(q=>q.slot===u.prev.slot); Object.assign(p,u.prev); }
+  else {
+    if(u.addedSlot){ const p=CFG.presets.find(q=>q.slot===u.addedSlot); Object.assign(p,{freq:null,name:'',mono:false}); }
+    scanResults.push(u.scanItem); scanResults.sort((a,b)=>a.band===b.band? a.freq-b.freq : (a.band==='FM'?-1:1));
+  }
+  if(u.choice==='drop') RV.dropped--; else RV.kept--;
+  RV.i=u.i; savePresets(); renderAfterPresetChange(); showReviewItem();
+}
+function endReview(){
+  if(!RV) return;
+  const r=RV; RV=null;
+  $('#reviewStart').style.display=''; $('#reviewBox').style.display='none';
+  const d=$('#reviewDone'); d.style.display='';
+  d.textContent = `Kept ${r.kept}, dropped ${r.dropped}` + (r.i<r.items.length?` (stopped at ${r.i} of ${r.items.length})`:'') +
+    (r.mode==='list' && r.dropped ? '. Use "Sort by frequency" to close the gaps, then write.' : '. Write presets to the receiver when you\'re happy.');
+}
+$('#btnReviewList').onclick=()=>startReview('list');
+$('#btnReviewScan').onclick=()=>startReview('scan');
+$('#rvKeep').onclick=()=>reviewDecide('keep');
+$('#rvMono').onclick=()=>reviewDecide('mono');
+$('#rvDrop').onclick=()=>reviewDecide('drop');
+$('#rvBack').onclick=reviewBack;
+$('#rvStop').onclick=endReview;
+$('#rvTryMono').onclick=()=>{ if(!RV) return; RV.mono=!RV.mono; $('#rvTryMono').classList.toggle('sel',RV.mono); cmd(RV.mono?'TMMANUAL':'TMAUTO'); };
+document.addEventListener('keydown', e=>{
+  const t=e.target; if(!RV || (t && t.closest && t.closest('input,textarea,select')) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k=e.key.toLowerCase();
+  if(k==='k') reviewDecide('keep'); else if(k==='m') reviewDecide('mono'); else if(k==='d') reviewDecide('drop');
+  else if(k==='b') reviewBack(); else if(k==='t') $('#rvTryMono').click(); else return;
+  e.preventDefault();
+});
+$('#btnCancel').onclick=()=>post('/api/task/cancel').catch(()=>{});
+
+function renderTask(){
+  const t=TASK||{};
+  const box=$('#taskBox'), res=$('#taskResult');
+  if(t.running){
+    box.style.display=''; $('#taskMsg').textContent=t.message||'';
+    $('#taskBar').style.width = t.total ? (100*t.progress/t.total)+'%' : '100%';
+    $('#taskBar').style.opacity = t.total ? 1 : .4;
+  } else box.style.display='none';
+  $$('#btnScanFM,#btnScanAM,#btnRead,#btnWrite').forEach(b=>b.disabled=!!t.running);
+}
+function taskFinished(t){
+  const res=$('#taskResult'); res.style.display='';
+  if(t.error){ res.textContent='⚠ '+t.message; return; }
+  if(t.message==='Cancelled'){ res.textContent='Cancelled.'; return; }
+  const r=t.result||{};
+  if(t.name==='scan'){
+    const st=(r.stations||[]).map(f=>({band:r.band,freq:f}));
+    scanResults = scanResults.filter(s=>s.band!==r.band).concat(st);
+    res.textContent=`Scan found ${st.length} ${r.band} station(s).`; renderScan();
+  } else if(t.name==='read'){
+    const names={}; CFG.presets.forEach(p=>{ if(p.freq!=null) names[p.band+p.freq]=p.name; });
+    (r.presets||[]).forEach(x=>{ const p=CFG.presets.find(q=>q.slot===x.slot); if(p && x.freq!=null) Object.assign(p,{band:x.band,freq:x.freq,mono:!!x.mono,name:names[x.band+x.freq]||''}); });
+    savePresets(); renderAfterPresetChange(); res.textContent='Read 56 presets from the receiver.';
+  } else if(t.name==='write'){
+    const bad=(r.results||[]).filter(x=>!x.ok);
+    res.textContent = bad.length
+      ? `Stored ${r.written} preset(s). Not stored: ${bad.map(x=>`${x.slot} (${x.why})`).join('; ')}.`
+      : `Stored ${r.written} preset(s); the receiver confirmed each one.`;
+  }
+}
+
+// ---------- sound tab
+const CH_LABEL={FL:'Front L',FR:'Front R',C:'Center',SW:'Sub',SL:'Surr L',SR:'Surr R',SB:'Surr Back',SBL:'Back L',SBR:'Back R'};
+function renderChannels(){
+  const box=$('#chanLevels'); const ch=S.channels||{};
+  const keys=Object.keys(ch);
+  if(!keys.length){ box.innerHTML='<p class="muted">No channel data yet (receiver off?)</p>'; return; }
+  if(box.dataset.keys!==keys.join()){
+    box.dataset.keys=keys.join(); box.innerHTML='';
+    keys.forEach(k=>{
+      const d=document.createElement('div'); d.className='ch';
+      d.innerHTML=`<span title="${CH_LABEL[k]||k}">${k}</span><input type="range" min="-12" max="12" step="1"><span class="v muted"></span>`;
+      const r=d.querySelector('input'); r.dataset.ch=k;
+      r.oninput=()=>{ r._drag=true; d.querySelector('.v').textContent=(r.value>0?'+':'')+r.value+' dB'; };
+      r.onchange=()=>{ r._drag=false; cmd(`CV${k} ${String(Number(r.value)+50).padStart(2,'0')}`); };
+      box.appendChild(d);
+    });
+  }
+  $$('#chanLevels .ch').forEach(d=>{
+    const r=d.querySelector('input'), v=ch[r.dataset.ch];
+    if(r._drag) return;
+    if(v==='OFF'){ d.querySelector('.v').textContent='off'; r.disabled=true; return; }
+    r.disabled=false; r.value=v; d.querySelector('.v').textContent=(v>0?'+':'')+v+' dB';
+  });
+}
+const ds=$('#delaySlider');
+ds.oninput=()=>{ ds._drag=true; $('#delayVal').textContent=ds.value+' ms'; };
+ds.onchange=()=>{ ds._drag=false; cmd('PSDELAY '+String(ds.value).padStart(3,'0')); };
+
+// ---------- settings tab
+function renderSettings(){
+  const t=$('#inputCfg'); t.innerHTML='';
+  INPUTS.forEach(([code,def])=>{
+    const c=CFG.inputs[code];
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td style="width:40px"><input type="checkbox" ${c.show?'checked':''}></td><td style="width:130px" class="muted">${def}</td><td><input type="text" value="${escapeHtml(c.label)}"></td>`;
+    const [ck,tx]=tr.querySelectorAll('input');
+    ck.onchange=()=>{ c.show=ck.checked; saveConfig({inputs:CFG.inputs}); renderInputs(); renderState(); };
+    tx.oninput=()=>{ c.label=tx.value; saveConfig({inputs:CFG.inputs}); renderInputs(); renderState(); };
+    t.appendChild(tr);
+  });
+  $('#maxVol').value=CFG.max_volume_db;
+  $('#volStep').value=String(CFG.volume_step_db);
+  const sc=$('#surroundCfg'); sc.innerHTML='';
+  MODES.forEach(([code,label])=>{
+    const l=document.createElement('label'); l.className='ck';
+    l.innerHTML=`<input type="checkbox" ${CFG.surround_shown.includes(code)?'checked':''}> ${label}`;
+    l.querySelector('input').onchange=e=>{
+      const set=new Set(CFG.surround_shown); e.target.checked?set.add(code):set.delete(code);
+      saveConfig({surround_shown: MODES.map(m=>m[0]).filter(m=>set.has(m))}); renderInputs(); renderState();
+    };
+    sc.appendChild(l);
+  });
+}
+$('#maxVol').onchange=e=>{ const v=Math.max(-60,Math.min(18,Number(e.target.value)||0)); saveConfig({max_volume_db:v}); renderState(); };
+$('#volStep').onchange=e=>saveConfig({volume_step_db:Number(e.target.value)});
+function renderPorts(){
+  const sel=$('#portSelect'); const cur=CONN.port;
+  const opts=[...new Set([...(PORTS||[]), cur, 'simulator'].filter(Boolean))];
+  sel.innerHTML=opts.map(p=>`<option ${p===cur?'selected':''}>${escapeHtml(p)}</option>`).join('');
+}
+$('#btnConnect').onclick=()=>{ const p=$('#portCustom').value.trim()||$('#portSelect').value; post('/api/port',{port:p}).catch(()=>{}); };
+$('#btnRefresh').onclick=()=>post('/api/refresh').catch(()=>{});
+$('#btnRaw').onclick=()=>{ const v=$('#rawCmd').value.trim(); if(v) cmd(v); };
+$('#rawCmd').onkeydown=e=>{ if(e.key==='Enter') $('#btnRaw').click(); };
+function addLog(e){
+  const l=$('#log'); const atBottom = l.scrollTop + l.clientHeight >= l.scrollHeight - 10;
+  const d=document.createElement('div'); d.className=e.dir; d.textContent=`${e.t} ${e.dir==='tx'?'→':'←'} ${e.line}`; l.appendChild(d);
+  while(l.childNodes.length>400) l.removeChild(l.firstChild);
+  if(atBottom) l.scrollTop=l.scrollHeight;
+}
+
+// ---------- state rendering
+function renderConn(){
+  const talking = CONN.connected && CONN.responding === true;
+  const silent = CONN.connected && CONN.responding === false;
+  $('#dot').classList.toggle('ok', talking);
+  $('#dot').classList.toggle('half', CONN.connected && !talking);
+  $('#connText').textContent =
+    talking ? `receiver answering · ${CONN.port}` :
+    silent ? `port open, receiver NOT answering · ${CONN.port}` :
+    CONN.connected ? `port open, checking receiver… · ${CONN.port}` :
+    `not connected${CONN.port?' · '+CONN.port:''}`;
+  $('#connDetail').textContent =
+    silent ? 'The serial port opened, but the receiver has not replied to anything. Check the cable (straight-through, pins 2/3/5), the port, and that the receiver is plugged in.' :
+    CONN.connected ? '' : (CONN.error ? 'Last error: '+CONN.error : '');
+}
+function selToggle(sel, pred){ $$(sel).forEach(b=>b.classList.toggle('sel', pred(b))); }
+function renderState(){
+  if(!CFG) return;
+  const on = S.power==='ON';
+  $('#btnPower').classList.toggle('on', on);
+  $('#powerText').textContent = S.power ? (on?'On':'Standby') : '';
+  $('#btnMute').classList.toggle('sel', !!S.mute); $('#btnMute').textContent = S.mute?'Muted':'Mute';
+  const onTuner = on && S.input==='TUNER';
+  $('#dInput').textContent = on ? inputLabel(S.input) + (onTuner && S.tuner_freq!=null ? '  ' + stationLabel(S.tuner_band,S.tuner_freq) : '') : (S.power ? 'STANDBY' : '—');
+  $('#dSurround').textContent = on ? prettyMode(S.surround) + (isStandard(S.surround)&&S.ps_mode?` · ${psFlavour(S.ps_mode).toLowerCase()}`:'') : '';
+  $('#dVol').textContent = on ? (S.mute?'MUTE':fmtDb(S.volume)) : '';
+  const tp = onTuner && S.tuner_freq!=null && presetFor(S.tuner_band,S.tuner_freq);
+  $('#dExtra').textContent = onTuner ? [tp ? 'station '+tp.slot : '', tp && tp.name ? tp.name : '', S.tuner_mode==='MANUAL'?'mono':''].filter(Boolean).join(' · ') : '';
+  if(!volDragging){ $('#volNum').textContent=fmtDb(S.volume); if(S.volume!=null) vs.value=S.volume; }
+  vs.max=CFG.max_volume_db; $('#volCapLabel').textContent=(CFG.max_volume_db>0?'+':'')+CFG.max_volume_db;
+  selToggle('#inputGrid button', b=>b.dataset.input===S.input);
+  selToggle('#surroundGrid button', b=>modeMatches(b.dataset.mode,S.surround));
+  $('#psModeRow').style.display = isStandard(S.surround) ? '' : 'none';
+  selToggle('#psModeBtns button', b=>b.dataset.ps===psFlavour(S.ps_mode));
+  // radio
+  const tuner = S.input==='TUNER';
+  $('#radioOffHint').style.display = tuner||!on ? 'none' : '';
+  $('#rFreq').textContent = fmtFreq(S.tuner_band,S.tuner_freq);
+  const pf = S.tuner_freq!=null && presetFor(S.tuner_band,S.tuner_freq);
+  $('#rName').textContent = pf && pf.name ? pf.name : '';
+  $('#rPreset').textContent = currentSlot() || '—';
+  $('#rMode').textContent = S.tuner_mode==='MANUAL' ? 'mono (manual)' : (S.tuner_mode? 'stereo (auto)':'');
+  $('#btnStereo').textContent = S.tuner_mode==='MANUAL' ? 'Mono' : 'Stereo';
+  selToggle('#bandFM,#bandAM', b=>b.textContent===S.tuner_band);
+  updateRadioSel(); highlightCurrentRow();
+  // sound
+  renderChannels();
+  $$('[data-st]').forEach(b=>{ const v=S[b.dataset.st]; b.classList.toggle('sel', v!==undefined && String(v)===b.dataset.val); });
+  $('#sbNow').textContent = S.sb_mode ? 'now: '+S.sb_mode : '';
+  if(!ds._drag && S.audio_delay!=null){ ds.value=S.audio_delay; $('#delayVal').textContent=S.audio_delay+' ms'; }
+  $('#z2Info').textContent = [S.z2_source?inputLabel(S.z2_source):'', S.z2_volume!=null?fmtDb(S.z2_volume):''].filter(Boolean).join(' · ');
+}
+
+async function init(){
+  const j = await (await fetch('/api/state')).json();
+  S=j.state; CFG=j.config; INPUTS=j.inputs; MODES=j.surround_modes; TASK=j.task; PORTS=j.ports;
+  CONN={connected:j.connected,responding:j.responding,port:j.port,error:j.error};
+  renderInputs(); renderPresetTable(); renderPresetGrid(); renderSettings(); renderPorts(); renderConn(); renderState(); renderTask();
+  j.log.forEach(addLog);
+  const es = new EventSource('/api/events');
+  es.onmessage = ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.type==='state'){ S=m.state; renderState(); }
+    else if(m.type==='log') addLog(m);
+    else if(m.type==='conn'){ CONN={...CONN,...m}; renderConn(); renderPorts(); }
+    else if(m.type==='task'){ const was=TASK&&TASK.running; TASK=m.task; renderTask(); if(was && !TASK.running) taskFinished(TASK); }
+  };
+  es.onerror = ()=>{ CONN.connected=false; $('#connText').textContent='app server not reachable…'; $('#dot').classList.remove('ok'); };
+  es.onopen = ()=> fetch('/api/state').then(r=>r.json()).then(j=>{ S=j.state; CONN={connected:j.connected,responding:j.responding,port:j.port,error:j.error}; renderConn(); renderState(); });
+}
+init();
+</script>
+</body>
+</html>
