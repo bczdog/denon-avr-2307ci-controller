@@ -78,6 +78,33 @@ device, choose another under Settings → Connection, or run `--port /dev/ttyUSB
 
 Your settings and preset list are saved in `~/.config/denon-avr2307/config.json`.
 
+### Start it at boot (systemd)
+
+On Ubuntu and other systemd Linuxes, `systemd/install.sh` sets it up as a service called
+`denon-remote`. Run it as yourself, not with sudo; it asks for your password when it needs it:
+
+```bash
+systemd/install.sh --lan
+```
+
+Leave out `--lan` to keep it to this computer. `--port` and `--http` are passed on too. The
+script writes `/etc/systemd/system/denon-remote.service`, shows it to you, then enables and
+starts it. The service runs as you (with the `dialout` group added) from this folder, and uses
+the same config file as when you run it by hand. Stop any copy you started by hand first; only
+one can have the serial port.
+
+```bash
+sudo systemctl status denon-remote     # running? last few log lines
+sudo systemctl restart denon-remote    # after a git pull, or to pick up a code change
+sudo systemctl stop denon-remote       # until the next boot or start
+sudo systemctl disable denon-remote    # don't start at boot any more
+journalctl -u denon-remote -f          # follow its output
+```
+
+If a preset write is running, `stop` lets the current slot finish and puts the volume back
+before it exits. To remove the service, run `systemd/install.sh --uninstall`. To change
+options such as `--lan`, run the script again with the new ones.
+
 ## Fixing the preset problem
 
 Auto Preset fills slots from the bottom of the band up, mostly stopping on noise, so it runs out
@@ -146,6 +173,7 @@ The **Radio** tab's buttons tune by frequency either way, so they work even befo
 * `denon_avr/tasks.py`: band scan, preset write (with confirmation), preset read
 * `denon_avr/simulator.py`: fake receiver used by `--sim`
 * `denon_avr/static/index.html`: the remote-control page
+* `systemd/install.sh`: installs or removes the start-at-boot service
 
 ## References
 
