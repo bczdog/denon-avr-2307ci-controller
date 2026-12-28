@@ -16,6 +16,7 @@ import glob
 import json
 import os
 import queue
+import signal
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -263,11 +264,22 @@ def main():
     srv.daemon_threads = True
     print(f"Denon remote on http://{'<this-computer>' if args.lan else 'localhost'}:{args.http}"
           f"  (receiver: {'simulator' if app.sim else app.port})")
+    def on_term(*_):
+        raise KeyboardInterrupt      # systemctl stop: shut down like Ctrl+C
+    signal.signal(signal.SIGTERM, on_term)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if app.tasks.busy():
+            # let a preset job stop at its next step and put the volume back
+            print("Stopping the running job…")
+            app.tasks.cancel()
+            try:
+                app.tasks.thread.join(30)
+            except KeyboardInterrupt:
+                pass
         app.rx.stop()
 
 
